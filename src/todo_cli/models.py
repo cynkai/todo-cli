@@ -42,16 +42,29 @@ def add_task(todo_list: TodoList, task_id: TaskId, title: str) -> TodoList:
     return TodoList(tasks=(*todo_list.tasks, task))
 
 
-def complete_task(todo_list: TodoList, task_id: TaskId) -> TodoList | TaskNotFound:
-    """Return a todo list with the selected task marked complete."""
+def _set_task_completion(
+    todo_list: TodoList, task_id: TaskId, *, completed: bool
+) -> TodoList | TaskNotFound:
     if not any(task.id == task_id for task in todo_list.tasks):
         return TaskNotFound(task_id=task_id)
     return TodoList(
         tasks=tuple(
-            task.model_copy(update={"completed": True}) if task.id == task_id else task
+            task.model_copy(update={"completed": completed})
+            if task.id == task_id
+            else task
             for task in todo_list.tasks
         )
     )
+
+
+def complete_task(todo_list: TodoList, task_id: TaskId) -> TodoList | TaskNotFound:
+    """Return a todo list with the selected task marked complete."""
+    return _set_task_completion(todo_list, task_id, completed=True)
+
+
+def reopen_task(todo_list: TodoList, task_id: TaskId) -> TodoList | TaskNotFound:
+    """Return a todo list with the selected task marked pending."""
+    return _set_task_completion(todo_list, task_id, completed=False)
 
 
 def edit_task(

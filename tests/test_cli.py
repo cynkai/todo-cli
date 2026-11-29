@@ -112,6 +112,61 @@ def test_complete_persists_the_completed_state(tmp_path: Path) -> None:
     assert read_data(data_file)["tasks"][0]["completed"] is True
 
 
+def test_reopen_preserves_task_identity_and_restores_pending_state(
+    tmp_path: Path,
+) -> None:
+    project_root = Path(__file__).parents[1]
+    data_file = tmp_path / "tasks.json"
+    task_id = add_fixture(project_root, data_file)
+    file_option = ("--data-file", str(data_file))
+    completed = run_cli(project_root, "complete", task_id, *file_option)
+    assert completed.returncode == 0, completed.stderr
+
+    for _ in range(2):
+        reopened = run_cli(project_root, "reopen", task_id, *file_option)
+        assert reopened.returncode == 0, reopened.stderr
+        assert reopened.stdout == f"Reopened: {task_id}\n"
+    assert read_data(data_file)["tasks"] == [
+        {"id": task_id, "title": "Write tests", "completed": False},
+    ]
+
+
+def test_list_filters_status_preserving_order_and_legacy_files(tmp_path: Path) -> None:
+    project_root = Path(__file__).parents[1]
+    data_file = tmp_path / "tasks.json"
+    original = (
+        '{"tasks":[{"id":"first","title":"Pending first"},'
+        '{"id":"done","title":"Already done","completed":true},'
+        '{"id":"last","title":"Pending last","completed":false}]}'
+    )
+    _ = data_file.write_text(original, encoding="utf-8")
+    file_option = ("--data-file", str(data_file))
+
+    first = "first\t[pending]\tPending first\n"
+    done = "done\t[completed]\tAlready done\n"
+    last = "last\t[pending]\tPending last\n"
+    for status, output in (
+        ("pending", first + last),
+        ("completed", done),
+        ("all", first + done + last),
+    ):
+        result = run_cli(project_root, "list", "--status", status, *file_option)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == output
+    assert data_file.read_text(encoding="utf-8") == original
+
+
+def test_list_filters_empty_selection(tmp_path: Path) -> None:
+    project_root = Path(__file__).parents[1]
+    data_file = tmp_path / "tasks.json"
+    result = run_cli(
+        project_root, "list", "--status", "completed", "--data-file", str(data_file)
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "No completed tasks.\n"
+    assert not data_file.exists()
+
+
 def test_edit_persists_the_new_title(tmp_path: Path) -> None:
     # Given
     project_root = Path(__file__).parents[1]
@@ -153,7 +208,8 @@ def test_delete_persists_removal(tmp_path: Path) -> None:
     assert read_data(data_file) == {"tasks": []}
 
 
-def test_unknown_task_exits_without_creating_data(tmp_path: Path) -> None:
+@pytest.mark.parametrize("command", ["delete", "reopen"])
+def test_unknown_task_exits_without_creating_data(tmp_path: Path, command: str) -> None:
     # Given
     project_root = Path(__file__).parents[1]
     data_file = tmp_path / "tasks.json"
@@ -161,7 +217,7 @@ def test_unknown_task_exits_without_creating_data(tmp_path: Path) -> None:
     # When
     result = run_cli(
         project_root,
-        "delete",
+        command,
         "missing-id",
         "--data-file",
         str(data_file),
@@ -181,6 +237,7 @@ def test_unknown_task_exits_without_creating_data(tmp_path: Path) -> None:
         ("add", "New task"),
         ("edit", "existing-id", "Renamed task"),
         ("complete", "existing-id"),
+        ("reopen", "existing-id"),
         ("delete", "existing-id"),
     ],
 )

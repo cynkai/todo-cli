@@ -7,7 +7,7 @@ JSON 파일 하나에 할 일을 저장하는 작은 커맨드라인 할 일 관
 
 ## 특징
 
-- `add`, `list`, `complete`, `edit`, `delete` 다섯 가지 명령
+- `add`, `list`, `complete`, `reopen`, `edit`, `delete` 명령
 - 데이터는 `tasks.json` 한 파일에 저장 (`--data-file`로 경로 변경 가능)
 - 임시 파일에 먼저 쓰고 교체하는 방식으로 저장해, 쓰는 도중 끊겨도 파일이 깨지지 않음
 - 같은 데이터 파일을 여러 프로세스가 수정하면 파일 잠금으로 작업을 순서대로 처리
@@ -29,12 +29,15 @@ uv sync
 ```bash
 uv run todo add "장보기"
 uv run todo list
+uv run todo list --status pending
 uv run todo complete <task-id>
+uv run todo list --status completed
+uv run todo reopen <task-id>
 uv run todo edit <task-id> "장보기 (우유, 계란)"
 uv run todo delete <task-id>
 ```
 
-`list`는 `ID [상태] 제목` 형식으로 출력합니다. 다른 파일에 저장하려면 `--data-file`을 붙입니다.
+`list`는 `ID [상태] 제목` 형식으로 모든 할 일을 보여 줍니다. `--status pending` 또는 `--status completed`를 붙이면 해당 상태만 볼 수 있습니다. `reopen`은 할 일의 ID와 제목을 유지한 채 미완료로 돌립니다. 다른 파일에 저장하려면 `--data-file`을 붙입니다.
 
 ```bash
 uv run todo list --data-file ~/notes/tasks.json

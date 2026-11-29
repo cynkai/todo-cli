@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Final, assert_never
 from uuid import uuid4
@@ -18,6 +19,7 @@ from todo_cli.models import (
     complete_task,
     delete_task,
     edit_task,
+    reopen_task,
 )
 from todo_cli.storage import InvalidDataFileError, load_tasks, update_tasks
 
@@ -31,6 +33,15 @@ DataFileOption = Annotated[
 ]
 TaskIdArgument = Annotated[str, typer.Argument(help="ID of the task.")]
 TitleArgument = Annotated[str, typer.Argument(help="Task title.")]
+
+
+class TaskFilter(StrEnum):
+    """Select which tasks the list command shows."""
+
+    ALL = "all"
+    PENDING = "pending"
+    COMPLETED = "completed"
+
 
 app = typer.Typer(help="Manage a JSON-backed todo list.", no_args_is_help=True)
 
@@ -69,16 +80,28 @@ def add(
 
 
 @app.command("list")
-def list_tasks(data_file: DataFileOption = DEFAULT_DATA_FILE) -> None:
-    """List all tasks."""
+def list_tasks(
+    data_file: DataFileOption = DEFAULT_DATA_FILE,
+    status: Annotated[TaskFilter, typer.Option(help="Filter tasks by status.")] = (
+        TaskFilter.ALL
+    ),
+) -> None:
+    """List tasks."""
     with _handle_storage_errors(data_file):
         todo_list = load_tasks(data_file)
-    if not todo_list.tasks:
-        typer.echo("No tasks.")
+    tasks = [
+        task
+        for task in todo_list.tasks
+        if status is TaskFilter.ALL
+        or task.completed == (status is TaskFilter.COMPLETED)
+    ]
+    if not tasks:
+        qualifier = "" if status is TaskFilter.ALL else f"{status} "
+        typer.echo(f"No {qualifier}tasks.")
         return
-    for task in todo_list.tasks:
-        status = "completed" if task.completed else "pending"
-        typer.echo(f"{task.id}\t[{status}]\t{task.title}")
+    for task in tasks:
+        label = "completed" if task.completed else "pending"
+        typer.echo(f"{task.id}\t[{label}]\t{task.title}")
 
 
 @app.command()
@@ -94,6 +117,25 @@ def complete(
     match result:
         case TodoList():
             typer.echo(f"Completed: {task_id}")
+        case TaskNotFound():
+            _report_not_found(result)
+        case unreachable:
+            assert_never(unreachable)
+
+
+@app.command()
+def reopen(
+    task_id: TaskIdArgument,
+    data_file: DataFileOption = DEFAULT_DATA_FILE,
+) -> None:
+    """Move a completed task back to pending."""
+    with _handle_storage_errors(data_file):
+        result = update_tasks(
+            data_file, lambda todo: reopen_task(todo, TaskId(task_id))
+        )
+    match result:
+        case TodoList():
+            typer.echo(f"Reopened: {task_id}")
         case TaskNotFound():
             _report_not_found(result)
         case unreachable:
